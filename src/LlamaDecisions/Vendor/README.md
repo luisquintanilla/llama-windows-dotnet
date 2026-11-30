@@ -1,0 +1,16 @@
+# Vendored decision abstractions
+
+These files come from unmerged dotnet/extensions pull requests. The files under `Abstractions` and `Typed` are copied
+unchanged, in the upstream `Microsoft.Extensions.AI` namespace, so they can be deleted once the packages ship.
+
+| Folder | Source | Branch | Commit |
+| --- | --- | --- | --- |
+| `Abstractions` | [dotnet/extensions#7795](https://github.com/dotnet/extensions/pull/7795), `src/Libraries/Microsoft.Extensions.AI.Abstractions/Decisions` | `luisquintanilla-decision-foundation-api` | `bc36be3e4e` |
+| `Typed` | [dotnet/extensions#7796](https://github.com/dotnet/extensions/pull/7796), `src/Libraries/Microsoft.Extensions.AI/Decisions` | `luisquintanilla-decision-interoperability-layer` | `02da9abd48` |
+
+`Shims.cs` replaces the internal dotnet/extensions helpers they use (`DiagnosticIds` and `Throw`).
+`LlamaDecisionClient` follows the pattern of `OpenAIDecisionClient` from
+[dotnet/extensions#7957](https://github.com/dotnet/extensions/pull/7957) (`21d8683155`).
+
+To drop the vendored code, delete this folder and reference the `Microsoft.Extensions.AI` package version that
+includes the decision APIs.
