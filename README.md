@@ -29,6 +29,7 @@ llama serve -hf LiquidAI/d1-3B-GGUF:Q4_K_M --port 9932
 $env:LLAMA_ENDPOINT = "http://localhost:9932/v1"
 dotnet run llama-decisions.cs             # binary, choice and score questions, untyped and typed
 dotnet run llama-decisions-edge-cases.cs  # how unsupported requests are mapped or rejected
+dotnet run llama-decisions-jevsharp.cs    # the same questions through the JevSharp NuGet package
 ```
 
 The media sample needs a model with image and audio input, such as `LiquidAI/d1-Omni-2B-GGUF:Q8_0`:
@@ -95,6 +96,29 @@ Image without state (sent with a null state)
 Score question with 11 levels (llama.cpp supports 2 to 10)
   NotSupportedException: Score question 'rating' has 11 levels, but llama.cpp supports 2 to 10.
 ```
+
+`llama-decisions-jevsharp.cs` on d1-3B:
+
+```text
+JevSharp decision from LiquidAI/d1-3B-GGUF:Q4_K_M in 1190 ms
+  team:     technical (confidence 0.907; accounts=0.014, technical=0.938, other=0.048)
+  priority: 2.97 of 3 (confidence 0.975; 0=0.003, 1=0.003, 2=0.011, 3=0.983)
+  contact:  0.975
+
+Typed decision through IDecisionClient + JevSharp in 1149 ms: TicketDecision { Team = Technical, Priority = 2.943852452164559, Contact = 0.9620277355526469 }
+  team distribution: Accounts=0.010, Technical=0.944, Other=0.046
+```
+
+### Using JevSharp
+
+[JevSharp](https://github.com/bariskisir/JevSharp) (MIT, [on NuGet](https://www.nuget.org/packages/JevSharp)) is a .NET
+SDK for TypeSafe, OpenRouter and Vercel decision endpoints. llama.cpp's `/v1/systemone` speaks the TypeSafe protocol,
+so JevSharp works against Llama with `UseCustom(new Uri(".../v1/systemone"), JevProtocol.TypeSafe, model, ...)`.
+It gives the same answers as `LlamaDecisionClient` above.
+
+[`llama-decisions-jevsharp.cs`](llama-decisions-jevsharp.cs) calls JevSharp directly, then wraps it in a small
+`IDecisionClient` adapter so the same typed `DecisionDefinition` runs over it. JevSharp only sends text and JSON state,
+so the adapter rejects images and audio. Use `LlamaDecisionClient` for media.
 
 ### llama.cpp-specific behavior
 
