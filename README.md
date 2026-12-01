@@ -40,7 +40,64 @@ dotnet run llama-decisions-media.cs
 `LLAMA_ENDPOINT` defaults to `http://localhost:9931/v1`, the Llama app. To pick a model on a server that hosts several,
 pass it as the first argument or set `LLAMA_DECISION_MODEL`.
 
-llama.cpp-specific behavior:
+### Example output
+
+Recorded on a Windows laptop with Llama 0.14.1. Probabilities and latencies vary by hardware and model build.
+
+`llama-decisions.cs` on d1-3B:
+
+```text
+Untyped decision from LiquidAI/d1-3B-GGUF:Q4_K_M in 1243 ms (186 input tokens)
+  team:     technical (accounts=0.014, technical=0.938, other=0.048)
+  priority: 2.97 of 3 (none=0.003, week=0.003, day=0.011, hour=0.983)
+  contact:  0.975
+
+Typed decision in 1276 ms: TicketDecision { Team = Technical, Priority = 2.943852452164559, Contact = 0.9620277355526469 }
+  team distribution: Accounts=0.010, Technical=0.944, Other=0.046
+```
+
+`llama-decisions-media.cs` on d1-Omni:
+
+```text
+Return photo (image/png, 3857 ms, LiquidAI/d1-Omni-2B-GGUF:Q8_0): damaged
+  damaged=0.973, good_condition=0.019, cannot_assess=0.008
+Voice report (audio/wav, 2811 ms, LiquidAI/d1-Omni-2B-GGUF:Q8_0): plumbing
+  plumbing=0.920, electrical=0.013, heating=0.008, other=0.059
+```
+
+The same sample on d1-3B, which reads images but not audio. The first image request is slow because the model loads
+its image component then:
+
+```text
+Return photo (image/png, 32704 ms, LiquidAI/d1-3B-GGUF:Q4_K_M): damaged
+  damaged=0.970, good_condition=0.016, cannot_assess=0.013
+Voice report (audio/wav): the model couldn't answer. llama.cpp returned 500 (InternalServerError): Failed to load image or audio file
+```
+
+`llama-decisions-edge-cases.cs` on d1-3B:
+
+```text
+Binary question with only true/false descriptions (sent as instructions)
+  contact: 0.989
+
+Choice question without instructions (llama.cpp requires them)
+  NotSupportedException: Question 'team' has no instructions, but llama.cpp requires instructions for every choice question.
+
+Text contents without state (sent as the state string)
+  team: technical (technical=0.883, other=0.117)
+
+Text contents and state together (no place for the text)
+  NotSupportedException: llama.cpp has no input for text contents when State is set. Put the text in State, or send the text contents without State.
+
+Image without state (sent with a null state)
+  bag: 0.988
+
+Score question with 11 levels (llama.cpp supports 2 to 10)
+  NotSupportedException: Score question 'rating' has 11 levels, but llama.cpp supports 2 to 10.
+```
+
+### llama.cpp-specific behavior
+
 
 - Every question needs instructions. A binary question with only true/false descriptions sends them as instructions;
   other questions without instructions throw `NotSupportedException`.
