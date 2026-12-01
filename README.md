@@ -65,8 +65,8 @@ Voice report (audio/wav, 2811 ms, LiquidAI/d1-Omni-2B-GGUF:Q8_0): plumbing
   plumbing=0.920, electrical=0.013, heating=0.008, other=0.059
 ```
 
-The same sample on d1-3B, which reads images but not audio. The first image request is slow because the model loads
-its image component then:
+The same sample on d1-3B, which reads images but not audio. Its image requests took about 35 seconds each on this
+machine, compared with about 4 seconds on d1-Omni:
 
 ```text
 Return photo (image/png, 32704 ms, LiquidAI/d1-3B-GGUF:Q4_K_M): damaged
