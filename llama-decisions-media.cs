@@ -48,7 +48,7 @@ async Task DecideAsync(string title, string state, DataContent media, DecisionQu
         Console.WriteLine($"{title} ({media.MediaType}, {stopwatch.ElapsedMilliseconds} ms, {response.ModelId}): {answer.SelectedCandidateId}");
         Console.WriteLine($"  {string.Join(", ", answer.Probabilities.Select(p => $"{p.Id}={p.Value:0.000}"))}");
     }
-    catch (DecisionClientException ex)
+    catch (HttpRequestException ex)
     {
         Console.WriteLine($"{title} ({media.MediaType}): the model couldn't answer. {ex.Message}");
     }

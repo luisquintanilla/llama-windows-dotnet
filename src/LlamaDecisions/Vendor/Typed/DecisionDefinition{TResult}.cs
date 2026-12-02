@@ -93,10 +93,20 @@ public sealed class DecisionDefinition<TResult>
     /// <param name="decisionOptions">Optional decision options. They are copied now and cloned for each invocation.</param>
     /// <returns>A function whose only input is <typeparamref name="TState"/> and whose result is <typeparamref name="TResult"/>.</returns>
     /// <remarks>
+    /// <para>
     /// The state is serialized using <see cref="SerializerOptions"/>, which must contain a contract for <typeparamref name="TState"/>.
     /// For Native AOT, create the definition with options from a source-generated context that includes both the state and result types.
+    /// </para>
+    /// <para>
+    /// The function is named <c>EvaluateDecision</c> unless <see cref="AIFunctionFactoryOptions.Name"/> is set. When several decision
+    /// functions are offered in the same request, give each a distinct <see cref="AIFunctionFactoryOptions.Name"/>: function-invoking
+    /// clients dispatch a call to the first function whose name matches.
+    /// </para>
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="client"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">
+    /// <typeparamref name="TState"/> is an <see cref="AIContent"/> type or a sequence of <see cref="AIContent"/>. Content can't be used as decision state.
+    /// </exception>
     /// <exception cref="NotSupportedException"><see cref="SerializerOptions"/> do not contain a contract for <typeparamref name="TState"/>.</exception>
     public AIFunction AsAIFunction<TState>(
         IDecisionClient client,
@@ -104,6 +114,12 @@ public sealed class DecisionDefinition<TResult>
         DecisionOptions? decisionOptions = null)
     {
         _ = Throw.IfNull(client);
+        if (typeof(AIContent).IsAssignableFrom(typeof(TState)) || typeof(IEnumerable<AIContent>).IsAssignableFrom(typeof(TState)))
+        {
+            Throw.ArgumentException(
+                nameof(TState),
+                "AIContent can't be used as decision state. Pass it through DecisionRequest.Contents instead.");
+        }
 
         JsonTypeInfo<TState> stateTypeInfo = GetStateTypeInfo<TState>();
         DecisionFunctionInvoker<TState> invoker = new(client, this, stateTypeInfo, decisionOptions?.Clone());
@@ -200,7 +216,7 @@ public sealed class DecisionDefinition<TResult>
         return new DecisionResponse<TResult>(result, response, this);
     }
 
-    internal IReadOnlyDictionary<TEnum, double> GetDistribution<TEnum>(
+    internal IReadOnlyDictionary<TEnum, double> GetChoiceDistribution<TEnum>(
         DecisionResponse response,
         Expression<Func<TResult, TEnum>> selector)
         where TEnum : struct, Enum
@@ -478,12 +494,13 @@ public sealed class DecisionDefinition<TResult>
             foreach (TEnum value in enumValues)
             {
                 JsonElement serialized = JsonSerializer.SerializeToElement(value, enumTypeInfo);
-                if (serialized.ValueKind != JsonValueKind.String || serialized.GetString() is not string id)
+                if (serialized.ValueKind != JsonValueKind.String)
                 {
                     throw new NotSupportedException(
                         $"Enum type '{typeof(TEnum)}' must use string JSON serialization for decision choices.");
                 }
 
+                string id = serialized.GetString()!;
                 string enumName = Enum.GetName(typeof(TEnum), value)!;
                 string description = typeof(TEnum).GetField(enumName)?.GetCustomAttribute<DescriptionAttribute>()?.Description ?? enumName;
                 values.Add(new DecisionEnumValue<TEnum>(value, id, description));
@@ -509,6 +526,12 @@ public sealed class DecisionDefinition<TResult>
             if (jsonProperty is null)
             {
                 Throw.ArgumentException("selector", $"The selected property '{property.Name}' is not present in the configured JSON contract.");
+            }
+
+            // Ignored properties remain in the contract without a getter; the serializer would never round-trip them.
+            if (jsonProperty.Get is null)
+            {
+                Throw.ArgumentException("selector", $"The selected property '{property.Name}' is not serialized by the configured JSON contract.");
             }
 
             return jsonProperty;
@@ -553,9 +576,6 @@ public sealed class DecisionDefinition<TResult>
             }
         }
 
-#if !NET9_0_OR_GREATER
-        [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Constructor parameter metadata is read only on older frameworks.")]
-#endif
         private static void EnsurePropertyCanBeMaterialized(PropertyInfo property, JsonPropertyInfo jsonProperty)
         {
             if (jsonProperty.Set is not null)
@@ -569,12 +589,7 @@ public sealed class DecisionDefinition<TResult>
                 return;
             }
 #else
-            ConstructorInfo[] constructors = property.DeclaringType?.GetConstructors() ?? [];
-            if (Array.Exists(
-                constructors,
-                candidate => Array.Exists(
-                    candidate.GetParameters(),
-                    parameter => string.Equals(parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase))))
+            if (GetConstructorParameter(property) is not null)
             {
                 return;
             }
@@ -584,19 +599,63 @@ public sealed class DecisionDefinition<TResult>
         }
 
 #if !NET9_0_OR_GREATER
-        [UnconditionalSuppressMessage("Trimming", "IL2075", Justification = "Constructor parameter metadata is read only on older frameworks.")]
-        private static string? GetConstructorDescription(PropertyInfo property)
+        private static string? GetConstructorDescription(PropertyInfo property) =>
+            GetConstructorParameter(property)?.GetCustomAttribute<DescriptionAttribute>(inherit: true)?.Description;
+
+        private static ParameterInfo? GetConstructorParameter(PropertyInfo property) =>
+            Array.Find(
+                GetSerializerConstructor()?.GetParameters() ?? [],
+                parameter => parameter.ParameterType == property.PropertyType &&
+                    string.Equals(parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase));
+
+        // Mirrors System.Text.Json's deserialization constructor selection: a [JsonConstructor] constructor,
+        // else the public parameterless constructor, else the only public constructor.
+        [UnconditionalSuppressMessage("Trimming", "IL2090", Justification = "Constructor metadata is read only on older frameworks.")]
+        private static ConstructorInfo? GetSerializerConstructor()
         {
-            ConstructorInfo[] constructors = property.DeclaringType?.GetConstructors() ?? [];
-            ConstructorInfo? constructor = Array.Find(
-                constructors,
-                candidate => Array.Exists(candidate.GetParameters(), parameter =>
-                    string.Equals(parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase)));
-            return Array.Find(
-                constructor?.GetParameters() ?? [],
-                parameter => string.Equals(parameter.Name, property.Name, StringComparison.OrdinalIgnoreCase))
-                ?.GetCustomAttribute<DescriptionAttribute>(inherit: true)
-                ?.Description;
+            Type type = typeof(TResult);
+            ConstructorInfo[] publicConstructors = type.GetConstructors(BindingFlags.Public | BindingFlags.Instance);
+            ConstructorInfo? attributedConstructor = null;
+            ConstructorInfo? parameterlessConstructor = null;
+            foreach (ConstructorInfo constructor in publicConstructors)
+            {
+                if (constructor.IsDefined(typeof(JsonConstructorAttribute), inherit: false))
+                {
+                    if (attributedConstructor is not null)
+                    {
+                        return null;
+                    }
+
+                    attributedConstructor = constructor;
+                }
+                else if (constructor.GetParameters().Length == 0)
+                {
+                    parameterlessConstructor = constructor;
+                }
+            }
+
+#pragma warning disable S3011 // System.Text.Json honors non-public constructors annotated with [JsonConstructor]; they are only inspected, never invoked.
+            ConstructorInfo[] nonPublicConstructors = type.GetConstructors(BindingFlags.NonPublic | BindingFlags.Instance);
+#pragma warning restore S3011
+            foreach (ConstructorInfo constructor in nonPublicConstructors)
+            {
+                if (constructor.IsDefined(typeof(JsonConstructorAttribute), inherit: false))
+                {
+                    if (attributedConstructor is not null)
+                    {
+                        return null;
+                    }
+
+                    attributedConstructor = constructor;
+                }
+            }
+
+            if (attributedConstructor is null && type.IsValueType)
+            {
+                return null;
+            }
+
+            return attributedConstructor ?? parameterlessConstructor ?? (publicConstructors.Length == 1 ? publicConstructors[0] : null);
         }
 #endif
 
@@ -662,7 +721,7 @@ public sealed class DecisionDefinition<TResult>
         JsonTypeInfo<TState> stateTypeInfo,
         DecisionOptions? decisionOptions)
     {
-        [DisplayName("evaluate_decision")]
+        [AIFunctionName("EvaluateDecision")]
         [Description("Evaluate the declared decision for one application state.")]
         public async Task<TResult> InvokeAsync(
             [Description("The application state for the declared decision.")] TState state,

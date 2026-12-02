@@ -26,7 +26,7 @@ public static class DecisionClientTypedExtensions
     /// <param name="contents">Optional content evaluated together with <paramref name="state"/>.</param>
     /// <param name="options">Optional request options.</param>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests.</param>
-    /// <returns>The typed result and the decision response it was bound from.</returns>
+    /// <returns>The decision response and the typed result bound from its answers.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="client"/> or <paramref name="definition"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
     /// <paramref name="state"/> has <see cref="JsonValueKind.Undefined"/> kind, or <paramref name="contents"/> contains a <see langword="null"/> item.
@@ -56,7 +56,7 @@ public static class DecisionClientTypedExtensions
     /// <param name="contents">Optional content evaluated together with <paramref name="state"/>.</param>
     /// <param name="options">Optional request options.</param>
     /// <param name="cancellationToken">The <see cref="CancellationToken"/> to monitor for cancellation requests.</param>
-    /// <returns>The typed result and the decision response it was bound from.</returns>
+    /// <returns>The decision response and the typed result bound from its answers.</returns>
     /// <remarks>
     /// <para>
     /// <paramref name="state"/> is serialized using <see cref="DecisionDefinition{TResult}.SerializerOptions"/>, which default to
@@ -99,29 +99,17 @@ public static class DecisionClientTypedExtensions
         DecisionOptions? options,
         CancellationToken cancellationToken)
     {
+        ThrowIfContentState(state);
         JsonElement stateJson = JsonSerializer.SerializeToElement(state, stateTypeInfo);
         return GetDecisionCoreAsync(client, CreateRequest(stateJson, definition, contents), definition, options, cancellationToken);
     }
 
-    private static DecisionRequest CreateRequest<TResult>(JsonElement state, DecisionDefinition<TResult> definition, IEnumerable<AIContent>? contents)
-    {
-        if (state.ValueKind == JsonValueKind.Undefined)
-        {
-            Throw.ArgumentException(nameof(state), "State must be explicit JSON.");
-        }
-
-        AIContent[]? contentsCopy = contents?.ToArray();
-        if (contentsCopy is not null && Array.Exists(contentsCopy, static content => content is null))
-        {
-            Throw.ArgumentException(nameof(contents), "Content items must not be null.");
-        }
-
-        return new DecisionRequest(definition.Questions)
+    private static DecisionRequest CreateRequest<TResult>(JsonElement state, DecisionDefinition<TResult> definition, IEnumerable<AIContent>? contents) =>
+        new(definition.Questions)
         {
             State = state,
-            Contents = contentsCopy,
+            Contents = contents as IList<AIContent> ?? contents?.ToArray(),
         };
-    }
 
     private static void ThrowIfContentState<TState>(TState state)
     {

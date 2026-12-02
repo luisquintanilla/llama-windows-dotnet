@@ -54,6 +54,7 @@ var contact = (BinaryDecisionAnswer)response.GetAnswer("contact");
 Console.WriteLine($"  contact:  {contact.TrueProbability:0.000}");
 
 // 2. Typed: declare the questions from a result type, send any state object, and get the result back.
+//    ExpectedScore computes the score from the level probabilities; Score uses the score llama.cpp reports.
 var definition = DecisionDefinition<TicketDecision>.Create(builder =>
 {
     builder.Choice(result => result.Team);
@@ -64,6 +65,12 @@ var definition = DecisionDefinition<TicketDecision>.Create(builder =>
         new("day", "Within a day"),
         new("hour", "Within an hour"),
     ]);
+    builder.Score(result => result.Impact,
+    [
+        new("one", "One person is affected"),
+        new("team", "A team is affected"),
+        new("company", "The whole company is affected"),
+    ]);
     builder.BinaryProbability(result => result.Contact);
 }, TicketJsonContext.Default.Options);
 
@@ -71,8 +78,8 @@ var ticket = new SupportTicket("Export broken", Ticket, Plan: "Enterprise");
 
 stopwatch.Restart();
 DecisionResponse<TicketDecision> typed = await client.GetDecisionAsync(ticket, definition);
-Console.WriteLine($"\nTyped decision in {stopwatch.ElapsedMilliseconds} ms: {typed.Result}");
-Console.WriteLine($"  team distribution: {string.Join(", ", typed.GetDistribution(r => r.Team).Select(p => $"{p.Key}={p.Value:0.000}"))}");
+Console.WriteLine($"\nTyped decision from {typed.ModelId} in {stopwatch.ElapsedMilliseconds} ms ({typed.Usage?.InputTokenCount} input tokens): {typed.Result}");
+Console.WriteLine($"  team distribution: {string.Join(", ", typed.GetChoiceDistribution(r => r.Team).Select(p => $"{p.Key}={p.Value:0.000}"))}");
 
 static string Format(IEnumerable<DecisionProbability> probabilities) =>
     string.Join(", ", probabilities.Select(p => $"{p.Id}={p.Value:0.000}"));
@@ -82,6 +89,7 @@ public sealed record SupportTicket(string Subject, string Body, string Plan);
 public sealed record TicketDecision(
     [property: Description("Which team should handle this ticket?")] Team Team,
     [property: Description("How soon does the customer need help?")] double Priority,
+    [property: Description("How many people are affected?")] double Impact,
     [property: Description("Does the customer explicitly ask for contact?")] double Contact);
 
 [JsonConverter(typeof(JsonStringEnumConverter<Team>))]

@@ -15,7 +15,6 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using JevSharp.Abstractions.Clients;
-using JevSharp.Abstractions.Exceptions;
 using JevSharp.Abstractions.Models;
 using JevSharp.Abstractions.Protocols;
 using JevSharp.Abstractions.Requests;
@@ -79,7 +78,7 @@ var definition = DecisionDefinition<TicketDecision>.Create(builder =>
 stopwatch.Restart();
 DecisionResponse<TicketDecision> typed = await client.GetDecisionAsync(new SupportTicket("Export broken", Ticket, Plan: "Enterprise"), definition);
 Console.WriteLine($"\nTyped decision through IDecisionClient + JevSharp in {stopwatch.ElapsedMilliseconds} ms: {typed.Result}");
-Console.WriteLine($"  team distribution: {string.Join(", ", typed.GetDistribution(r => r.Team).Select(p => $"{p.Key}={p.Value:0.000}"))}");
+Console.WriteLine($"  team distribution: {string.Join(", ", typed.GetChoiceDistribution(r => r.Team).Select(p => $"{p.Key}={p.Value:0.000}"))}");
 
 static string Format(IReadOnlyDictionary<string, double>? probabilities) =>
     probabilities is null ? "" : string.Join(", ", probabilities.Select(p => $"{p.Key}={p.Value:0.000}"));
@@ -121,19 +120,8 @@ internal sealed class JevDecisionClient(IJevClient jev, string modelId) : IDecis
             };
         }
 
-        JevResponse response;
-        try
-        {
-            response = await jev.EvaluateAsync(new JevRequest(state, questions), cancellationToken);
-        }
-        catch (JevException ex)
-        {
-            bool transient = ex is JevTimeoutException or JevRateLimitException or JevCircuitOpenException or JevConcurrencyLimitException ||
-                ex is JevTransportException { IsTransient: true } ||
-                ex is JevApiException { StatusCode: >= System.Net.HttpStatusCode.InternalServerError and not System.Net.HttpStatusCode.InternalServerError };
-            string details = ex is JevApiException { Details: { } d } ? $" {d}" : "";
-            throw new DecisionClientException($"{ex.Message}{details}", transient, ex);
-        }
+        // JevSharp's own exceptions (JevApiException, JevTransportException, ...) propagate unchanged.
+        JevResponse response = await jev.EvaluateAsync(new JevRequest(state, questions), cancellationToken);
 
         List<DecisionAnswer> answers = [];
         foreach (DecisionQuestion question in request.Questions)

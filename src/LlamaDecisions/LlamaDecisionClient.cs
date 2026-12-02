@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -26,6 +25,8 @@ namespace Microsoft.Extensions.AI;
 /// with <see cref="DecisionRequest.State"/> throw <see cref="NotSupportedException"/>, because llama.cpp has no other text input.</item>
 /// <item>Image <see cref="DataContent"/> is sent in <c>images</c>; other <see cref="DataContent"/> (such as audio) in <c>files</c>.</item>
 /// <item>Choice and score confidence is reported in <see cref="DecisionAnswer.AdditionalProperties"/> under <c>"confidence"</c>.</item>
+/// <item>Errors propagate unchanged. An error status from llama.cpp throws <see cref="HttpRequestException"/> with its
+/// <see cref="HttpRequestException.StatusCode"/> and llama.cpp's error message.</item>
 /// </list>
 /// </remarks>
 public sealed class LlamaDecisionClient : IDecisionClient
@@ -76,46 +77,27 @@ public sealed class LlamaDecisionClient : IDecisionClient
 
         string body = ToLlamaRequest(request, options).ToJsonString();
 
-        HttpResponseMessage httpResponse;
-        string responseText;
-        try
+        // Transport failures, timeouts and cancellation propagate unchanged from HttpClient.
+        using HttpRequestMessage httpRequest = new(HttpMethod.Post, _requestUri)
         {
-            using HttpRequestMessage httpRequest = new(HttpMethod.Post, _requestUri)
-            {
-                Content = new StringContent(body, Encoding.UTF8, "application/json"),
-            };
-            httpResponse = await _httpClient.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
-            responseText = await httpResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-        }
-        catch (HttpRequestException ex)
-        {
-            throw new DecisionClientException($"Couldn't reach the llama.cpp server at {_requestUri}: {ex.Message}", isTransient: true, ex);
-        }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
-        {
-            throw new DecisionClientException("The llama.cpp decision request timed out.", isTransient: true, ex);
-        }
+            Content = new StringContent(body, Encoding.UTF8, "application/json"),
+        };
+        using HttpResponseMessage httpResponse = await _httpClient.SendAsync(httpRequest, cancellationToken).ConfigureAwait(false);
+        string responseText = await httpResponse.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
-        using (httpResponse)
+        if (!httpResponse.IsSuccessStatusCode)
         {
-            if (!httpResponse.IsSuccessStatusCode)
-            {
-                int status = (int)httpResponse.StatusCode;
-                throw new DecisionClientException(
-                    $"llama.cpp returned {status} ({httpResponse.StatusCode}): {GetErrorMessage(responseText)}",
-                    isTransient: IsTransient(httpResponse.StatusCode));
-            }
+            // Like EnsureSuccessStatusCode, but keep llama.cpp's error message.
+            throw new HttpRequestException(
+                $"llama.cpp returned {(int)httpResponse.StatusCode} ({httpResponse.StatusCode}): {GetErrorMessage(responseText)}",
+                inner: null,
+                httpResponse.StatusCode);
         }
 
         JsonElement root;
-        try
+        using (JsonDocument document = JsonDocument.Parse(responseText))
         {
-            using JsonDocument document = JsonDocument.Parse(responseText);
             root = document.RootElement.Clone();
-        }
-        catch (JsonException ex)
-        {
-            throw new DecisionClientException("llama.cpp returned a response that isn't valid JSON.", isTransient: false, ex);
         }
 
         return FromLlamaResponse(request, root);
@@ -129,9 +111,6 @@ public sealed class LlamaDecisionClient : IDecisionClient
             _httpClient.Dispose();
         }
     }
-
-    private static bool IsTransient(HttpStatusCode status) =>
-        status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout or HttpStatusCode.BadGateway;
 
     private static string GetErrorMessage(string responseText)
     {
