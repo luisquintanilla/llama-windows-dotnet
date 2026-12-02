@@ -167,9 +167,9 @@ internal sealed class JevDecisionClient(IJevClient jev, string modelId) : IDecis
 public sealed record SupportTicket(string Subject, string Body, string Plan);
 
 public sealed record TicketDecision(
-    [property: Description("Which team should handle this ticket?")] Team Team,
-    [property: Description("How soon does the customer need help?")] double Priority,
-    [property: Description("Does the customer explicitly ask for contact?")] double Contact);
+    [Description("Which team should handle this ticket?")] Team Team,
+    [Description("How soon does the customer need help?")] double Priority,
+    [Description("Does the customer explicitly ask for contact?")] double Contact);
 
 [JsonConverter(typeof(JsonStringEnumConverter<Team>))]
 public enum Team

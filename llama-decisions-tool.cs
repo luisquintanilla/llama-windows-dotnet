@@ -85,14 +85,14 @@ foreach (string ticket in tickets)
 }
 
 public sealed record SupportTicket(
-    [property: Description("The ticket subject line")] string Subject,
-    [property: Description("The ticket body")] string Body,
-    [property: Description("The customer's plan, such as Free or Enterprise")] string Plan);
+    [Description("The ticket subject line")] string Subject,
+    [Description("The ticket body")] string Body,
+    [Description("The customer's plan, such as Free or Enterprise")] string Plan);
 
 public sealed record TicketDecision(
-    [property: Description("Which team should handle this ticket?")] Team Team,
-    [property: Description("How soon does the customer need help?")] double Priority,
-    [property: Description("Does the customer explicitly ask for contact?")] double Contact);
+    [Description("Which team should handle this ticket?")] Team Team,
+    [Description("How soon does the customer need help?")] double Priority,
+    [Description("Does the customer explicitly ask for contact?")] double Contact);
 
 [JsonConverter(typeof(JsonStringEnumConverter<Team>))]
 public enum Team

@@ -124,19 +124,21 @@ Already-canceled token
 Canceled after 50 ms
   TaskCanceledException: The operation was canceled.
 
-Untyped request with Bind (only the answers the mapping reads must be answered)
+Untyped request (pattern matching skips unanswered questions)
   team: technical (technical=0.884, other=0.116; confidence 0.768)
   weather: unanswered (low_confidence)
   contact: 0.975
-  bound: Triage { Team = Technical, Contact = 0.9751238601897205 }
+  read: Triage { Team = Technical, Weather = , Contact = 0.9751238601897205 }
 
-Typed request with the same unanswerable question (all-or-nothing)
+Typed request with the same unanswerable question (every answer required)
   DecisionUnansweredException (QuestionIds=Weather): The decision response did not answer required question(s): 'Weather'.
 ```
 
 llama.cpp answers every question, even one it can't know (the weather question above got "rainy" with confidence
 0.507). To show partial answers, the sample wraps the client in a small app-level policy that turns choice answers
-below 0.6 confidence into `UnansweredDecisionAnswer`s.
+below 0.6 confidence into `UnansweredDecisionAnswer`s. The untyped request reads each answer with pattern matching,
+for example `response.GetAnswer("team") is ChoiceDecisionAnswer team ? teamEnum.Parse(team.SelectedCandidateId) : null`,
+so an unanswered question becomes `null`. The typed `GetDecisionAsync<TState, TResult>` requires every answer.
 
 `llama-decisions-jevsharp.cs` on d1-3B:
 

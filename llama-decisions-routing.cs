@@ -117,7 +117,7 @@ Console.WriteLine($"\nRouting took {totalDecision.TotalMilliseconds:0} ms of {(t
     $"({totalDecision / (totalDecision + totalChat):P1}), {totalDecision.TotalMilliseconds / prompts.Length:0} ms per request.");
 
 public sealed record RouteDecision(
-    [property: Description("Does answering this request need careful, multi-step reasoning, such as math, planning, writing code, or weighing tradeoffs?")]
+    [Description("Does answering this request need careful, multi-step reasoning, such as math, planning, writing code, or weighing tradeoffs?")]
     double NeedsReasoning);
 
 internal sealed record RouteLog(string Route, double? Probability, TimeSpan DecisionTime);

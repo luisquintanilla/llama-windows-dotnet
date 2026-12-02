@@ -2,7 +2,7 @@
 #:project src/LlamaDecisions/LlamaDecisions.csproj
 
 // Shows how LlamaDecisionClient maps requests that don't fit llama.cpp's /v1/systemone shape one-to-one, how errors and
-// cancellation surface, and how partial answers work with untyped Bind compared with the all-or-nothing typed APIs.
+// cancellation surface, and how to read partial answers from an untyped response compared with the all-or-nothing typed APIs.
 // Set LLAMA_ENDPOINT to change the server, and pass a model name as the first argument to pick a model.
 
 #pragma warning disable MEAI001 // The decision APIs are experimental.
@@ -84,17 +84,20 @@ DecisionQuestion[] partialQuestions =
     new BinaryDecisionQuestion("contact", "Does the customer explicitly ask for contact?"),
 ];
 
-Console.WriteLine("\nUntyped request with Bind (only the answers the mapping reads must be answered)");
+Console.WriteLine("\nUntyped request (pattern matching skips unanswered questions)");
 DecisionResponse partial = await gated.GetDecisionAsync(new DecisionRequest(partialQuestions) { State = state });
 foreach (DecisionAnswer answer in partial.Answers)
 {
     Console.WriteLine($"  {answer.QuestionId}: {Describe(answer)}");
 }
 
-Triage triage = partial.Bind(answers => new Triage(answers.GetChoice("team", teamEnum), answers.GetBinary("contact").TrueProbability));
-Console.WriteLine($"  bound: {triage}");
+Triage triage = new(
+    partial.GetAnswer("team") is ChoiceDecisionAnswer team ? teamEnum.Parse(team.SelectedCandidateId) : null,
+    partial.GetAnswer("weather") is ChoiceDecisionAnswer weather ? weather.SelectedCandidateId : null,
+    partial.GetAnswer("contact") is BinaryDecisionAnswer contact ? contact.TrueProbability : null);
+Console.WriteLine($"  read: {triage}");
 
-await Run("Typed request with the same unanswerable question (all-or-nothing)", async () =>
+await Run("Typed request with the same unanswerable question (every answer required)", async () =>
 {
     var definition = DecisionDefinition<WeatherTriage>.Create(builder =>
     {
@@ -157,11 +160,11 @@ internal sealed class ConfidenceGate(IDecisionClient inner, double minimumConfid
     public void Dispose() { }
 }
 
-public sealed record Triage(Team Team, double Contact);
+public sealed record Triage(Team? Team, string? Weather, double? Contact);
 
 public sealed record WeatherTriage(
-    [property: Description("Which team should handle this ticket?")] Team Team,
-    [property: Description("Is it sunny or rainy where the customer is?")] Weather Weather);
+    [Description("Which team should handle this ticket?")] Team Team,
+    [Description("Is it sunny or rainy where the customer is?")] Weather Weather);
 
 [JsonConverter(typeof(JsonStringEnumConverter<Team>))]
 public enum Team
