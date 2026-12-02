@@ -39,6 +39,15 @@ The tool sample lets a chat model call the decision model as a tool. It uses a t
 dotnet run llama-decisions-tool.cs        # DecisionDefinition.AsAIFunction through FunctionInvokingChatClient
 ```
 
+The routing sample uses the decision model to pick a chat model for each request, with `RoutingChatClient`. It needs
+two chat models, by default `qwen2.5:3b` (fast) and `qwen2.5:7b` (strong) in Ollama (set `CHAT_ENDPOINT`,
+`FAST_MODEL` and `STRONG_MODEL` to change them):
+
+```powershell
+ollama pull qwen2.5:7b
+dotnet run llama-decisions-routing.cs     # RoutingChatClient that asks d1 which chat model to use
+```
+
 The media sample needs a model with image and audio input, such as `LiquidAI/d1-Omni-2B-GGUF:Q8_0`:
 
 ```powershell
@@ -162,6 +171,58 @@ Assistant: The ticket should be handled by the Technical team with high priority
 
 Without the system prompt's hint about the `state` argument, qwen2.5:3b sent `Subject`, `Body` and `Plan` at the top
 level instead of inside `state`, so every call failed with "missing a value for the required parameter 'state'".
+
+`llama-decisions-routing.cs` with d1-3B routing between qwen2.5:3b and qwen2.5:7b in Ollama (after a warm-up call to
+each model):
+
+```text
+> What is the capital of Australia?
+  route: fast -> qwen2.5:3b, P(reasoning) = 0.020
+  decision 465 ms, chat 777 ms, 30 in / 8 out tokens
+  reply: The capital of Australia is Canberra.
+
+> Rewrite this to sound friendlier: "Send me the report by 5."
+  route: fast -> qwen2.5:3b, P(reasoning) = 0.020
+  decision 786 ms, chat 1018 ms, 40 in / 11 out tokens
+  reply: Please send me the report by 5 PM.
+
+> Hi there! How's it going?
+  route: fast -> qwen2.5:3b, P(reasoning) = 0.018
+  decision 456 ms, chat 1462 ms, 31 in / 23 out tokens
+  reply: Hello! I'm doing well, thanks for asking. How about you? How's everything going with you?
+
+> A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost?
+  route: strong -> qwen2.5:7b, P(reasoning) = 0.842
+  decision 620 ms, chat 8727 ms, 57 in / 77 out tokens
+  reply: The ball costs $0.05. If the ball cost more than $0.05, the bat would not be $1.00 more expensive th...
+
+> Plan a zero-downtime migration that renames a column in a busy PostgreSQL table used by three services.
+  route: strong -> qwen2.5:7b, P(reasoning) = 0.943
+  decision 575 ms, chat 16781 ms, 45 in / 157 out tokens
+  reply: To rename a column in a busy PostgreSQL table with zero downtime, follow these steps: 1. **Add a new...
+
+> Write a C# method that returns the longest palindromic substring of a string, and explain its time complexity.
+  route: strong -> qwen2.5:7b, P(reasoning) = 0.883
+  decision 576 ms, chat 24012 ms, 47 in / 241 out tokens
+  reply: Here's a C# method to find the longest palindromic substring: ```csharp public static string Longest...
+
+> In C#, should I store about 100 user settings in a List or a Dictionary?
+  route: strong -> qwen2.5:7b, P(reasoning) = 0.725
+  decision 687 ms, chat 6705 ms, 43 in / 60 out tokens
+  reply: For 100 user settings, a Dictionary would be more efficient. Dictionaries provide faster access (O(1...
+
+> Convert 72 degrees Fahrenheit to Celsius.
+  route: strong (uncertain) -> qwen2.5:7b, P(reasoning) = 0.605
+  decision 464 ms, chat 10738 ms, 32 in / 103 out tokens
+  reply: To convert 72 degrees Fahrenheit to Celsius, use the formula: \(C = \frac{5}{9} \times (F - 32)\). P...
+
+Routing took 4628 ms of 74849 ms (6.2%), 579 ms per request.
+```
+
+The routing decision costs about half a second per request. That's small next to a strong-model answer, but on this
+machine it roughly doubles the latency of a short fast-model answer. Requests with a probability between 0.35 and 0.65
+go to the strong model, because the decision model always answers, even when it isn't sure. If the decision model is
+unreachable, the sample routes every request to the strong model.
 
 ### Using JevSharp
 
