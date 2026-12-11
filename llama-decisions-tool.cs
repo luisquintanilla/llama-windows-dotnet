@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-#:package Microsoft.Extensions.AI.OpenAI@11.0.0
+#:package Microsoft.Extensions.AI.OpenAI@11.1.0
 #:property PublishAot=false
 #:project src/LlamaDecisions/LlamaDecisions.csproj
 

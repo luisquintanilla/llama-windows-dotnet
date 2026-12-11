@@ -19,8 +19,7 @@ instead of generating text: yes/no probabilities, a choice among labels, or a sc
 See [Decision models](https://llama.app/docs/decision-models).
 
 [`src/LlamaDecisions`](src/LlamaDecisions) is a small `IDecisionClient` for llama.cpp's `/v1/systemone` endpoint. It
-implements the experimental Microsoft.Extensions.AI decision abstractions, which are vendored until they ship
-(see [`Vendor/README.md`](src/LlamaDecisions/Vendor/README.md)).
+implements the experimental decision abstractions from Microsoft.Extensions.AI 11.1.0.
 
 Start a decision model, then run a sample:
 

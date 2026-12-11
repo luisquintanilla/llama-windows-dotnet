@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-#:package Microsoft.Extensions.AI.OpenAI@11.0.0
+#:package Microsoft.Extensions.AI.OpenAI@11.1.0
 #:project src/LlamaDecisions/LlamaDecisions.csproj
 
 // Route each chat request to a fast or a strong chat model, using a local decision model to decide before any chat
