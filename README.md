@@ -27,7 +27,7 @@ default. Then run a sample:
 ```powershell
 dotnet run llama-decisions.cs             # binary, choice and score questions, untyped and typed
 dotnet run llama-decisions-edge-cases.cs  # how unsupported requests are mapped or rejected
-dotnet run llama-decisions-jevsharp.cs    # the same questions through the JevSharp NuGet package
+dotnet run llama-decisions-minos.cs       # the same questions through the Minos.NET NuGet packages
 ```
 
 The tool sample lets a chat model call the decision model as a tool. It uses a tool-capable chat model, by default
@@ -139,16 +139,16 @@ below 0.6 confidence into `UnansweredDecisionAnswer`s. The untyped request reads
 for example `response.GetAnswer("team") is ChoiceDecisionAnswer team ? teamEnum.Parse(team.SelectedCandidateId) : null`,
 so an unanswered question becomes `null`. The typed `GetDecisionAsync<TState, TResult>` requires every answer.
 
-`llama-decisions-jevsharp.cs` on d1-3B:
+`llama-decisions-minos.cs` on d1-3B:
 
 ```text
-JevSharp decision from LiquidAI/d1-3B-GGUF:Q4_K_M in 1224 ms
-  team:     technical (confidence 0.907; accounts=0.014, technical=0.938, other=0.048)
-  priority: 2.97 of 3 (confidence 0.975; 0=0.003, 1=0.003, 2=0.011, 3=0.983)
+Minos decision from LiquidAI/d1-3B-GGUF:Q4_K_M in 3071 ms
+  team:     technical (accounts=0.014, technical=0.938, other=0.048)
+  priority: 2.97 of 3 (none=0.003, week=0.003, day=0.011, hour=0.983)
   contact:  0.975
 
-Typed decision through IDecisionClient + JevSharp in 1140 ms: TicketDecision { Team = Technical, Priority = 2.9426409181632662, Contact = 0.9645056540277546 }
-  team distribution: Accounts=0.010, Technical=0.943, Other=0.047
+Typed decision through Minos in 1005 ms: TicketDecision { Team = Technical, Priority = 2.943852452164559, Contact = 0.9620277355526469 }
+  team distribution: Accounts=0.010, Technical=0.944, Other=0.046
 ```
 
 `llama-decisions-tool.cs` with qwen2.5:3b in Ollama calling d1-3B (first ticket shown; about 26 seconds for all three):
@@ -225,16 +225,23 @@ machine it roughly doubles the latency of a short fast-model answer. Requests wi
 go to the strong model, because the decision model always answers, even when it isn't sure. If the decision model is
 unreachable, the sample routes every request to the strong model.
 
-### Using JevSharp
+### Using Minos.NET
 
-[JevSharp](https://github.com/bariskisir/JevSharp) (MIT, [on NuGet](https://www.nuget.org/packages/JevSharp)) is a .NET
-SDK for TypeSafe, OpenRouter and Vercel decision endpoints. llama.cpp's `/v1/systemone` speaks the TypeSafe protocol,
-so JevSharp works against Llama with `UseCustom(new Uri(".../v1/systemone"), JevProtocol.TypeSafe, model, ...)`.
-It gives the same answers as `LlamaDecisionClient` above.
+[Minos.NET](https://github.com/MarcelRoozekrans/Minos.NET) is a community .NET library for decision models.
+[Minos.NET.SystemOne](https://www.nuget.org/packages/Minos.NET.SystemOne) calls llama.cpp's `/v1/systemone` route, and
+[Minos.NET.Extensions.AI.Decisions](https://www.nuget.org/packages/Minos.NET.Extensions.AI.Decisions) (beta) wraps it as
+an `IDecisionClient` with `AsUpstreamDecisionClient()`. It gives the same answers as `LlamaDecisionClient` above.
 
-[`llama-decisions-jevsharp.cs`](llama-decisions-jevsharp.cs) calls JevSharp directly, then wraps it in a small
-`IDecisionClient` adapter so the same typed `DecisionDefinition` runs over it. JevSharp only sends text and JSON state,
-so the adapter rejects images and audio. Use `LlamaDecisionClient` for media.
+[`llama-decisions-minos.cs`](llama-decisions-minos.cs) runs the same untyped and typed requests over it. Minos also has
+its own `IDecisionClient`, `DecisionRequest` and `DecisionResponse` types, so the sample imports `Minos.SystemOne` and
+`Minos.Extensions.AI.Decisions` but not `Minos`.
+
+Two differences from `LlamaDecisionClient`:
+
+- When the response has no answer for a question, Minos throws `MinosDecisionException` instead of returning an
+  `UnansweredDecisionAnswer`, so pattern matching on unanswered questions, as in `llama-decisions-edge-cases.cs`,
+  doesn't apply.
+- Minos's `Custom` provider doesn't send images. Use `LlamaDecisionClient` for media.
 
 ### llama.cpp-specific behavior
 
