@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-#:project src/LlamaDecisions/LlamaDecisions.csproj
+#:project LlamaDecisions/LlamaDecisions.csproj
 
 // Ask a llama.cpp decision model (such as LiquidAI/d1-3B-GGUF) three questions about a support ticket in a single pass.
 // Set LLAMA_ENDPOINT to change the server, and pass a model name as the first argument to pick a model.

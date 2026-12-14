@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-#:project src/LlamaDecisions/LlamaDecisions.csproj
+#:project LlamaDecisions/LlamaDecisions.csproj
 
 // Shows how LlamaDecisionClient maps requests that don't fit llama.cpp's /v1/systemone shape one-to-one, how errors and
 // cancellation surface, and how to read partial answers from an untyped response compared with the all-or-nothing typed APIs.

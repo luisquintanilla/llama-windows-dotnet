@@ -1,7 +1,7 @@
 #!/usr/bin/env dotnet
 #:package Microsoft.Extensions.AI.OpenAI@11.1.0
 #:property PublishAot=false
-#:project src/LlamaDecisions/LlamaDecisions.csproj
+#:project LlamaDecisions/LlamaDecisions.csproj
 
 // Let a chat model call a llama.cpp decision model as a tool. The decision definition becomes an AIFunction with
 // AsAIFunction, and FunctionInvokingChatClient runs it whenever the chat model asks for it.

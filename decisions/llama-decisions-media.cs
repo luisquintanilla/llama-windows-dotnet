@@ -1,5 +1,5 @@
 #!/usr/bin/env dotnet
-#:project src/LlamaDecisions/LlamaDecisions.csproj
+#:project LlamaDecisions/LlamaDecisions.csproj
 
 // Ask a multimodal llama.cpp decision model (such as LiquidAI/d1-Omni-2B-GGUF) about a photo and a voice recording.
 // Set LLAMA_ENDPOINT to change the server, and pass a model name as the first argument to pick a model.
