@@ -21,11 +21,10 @@ See [Decision models](https://llama.app/docs/decision-models).
 [`src/LlamaDecisions`](src/LlamaDecisions) is a small `IDecisionClient` for llama.cpp's `/v1/systemone` endpoint. It
 implements the experimental decision abstractions from Microsoft.Extensions.AI 11.1.0.
 
-Start a decision model, then run a sample:
+In the Llama app, launch d1-3B the same way you launch a chat model. Llama serves it on port 9931, the samples'
+default. Then run a sample:
 
 ```powershell
-llama serve -hf LiquidAI/d1-3B-GGUF:Q4_K_M --port 9932
-$env:LLAMA_ENDPOINT = "http://localhost:9932/v1"
 dotnet run llama-decisions.cs             # binary, choice and score questions, untyped and typed
 dotnet run llama-decisions-edge-cases.cs  # how unsupported requests are mapped or rejected
 dotnet run llama-decisions-jevsharp.cs    # the same questions through the JevSharp NuGet package
@@ -53,7 +52,8 @@ The media sample needs a model with image and audio input, such as `LiquidAI/d1-
 dotnet run llama-decisions-media.cs
 ```
 
-`LLAMA_ENDPOINT` defaults to `http://localhost:9931/v1`, the Llama app. To pick a model on a server that hosts several,
+`LLAMA_ENDPOINT` defaults to `http://localhost:9931/v1`, the Llama app. If you start the model from a terminal with
+`llama serve` on another port, set `LLAMA_ENDPOINT` to match. To pick a model on a server that hosts several,
 pass it as the first argument or set `LLAMA_DECISION_MODEL`.
 
 ### Example output
